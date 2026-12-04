@@ -7,7 +7,8 @@ const asCents=n=>Math.round((n+Number.EPSILON*Math.max(1,Math.abs(n)))*100);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const presets=new Map(packages.map(p=>[p.key,p]));
 const changes=new Map();
-const selectedByType={'公屋':packages.find(p=>p.key.startsWith('公屋')).key,'居屋':packages.find(p=>p.key.startsWith('居屋')).key};
+const TYPES=['公屋','居屋','村屋'].filter(t=>packages.some(p=>p.key.startsWith(t)));
+const selectedByType=Object.fromEntries(TYPES.map(t=>[t,packages.find(p=>p.key.startsWith(t)).key]));
 const PROFIT=15;
 let type='公屋',selected=presets.get(selectedByType[type]);
 const keyLabel=k=>k.replace('_',' · ');
@@ -70,6 +71,11 @@ function recalc(){
   $('bottom-total').textContent=invalid?'請核對數量':`HK$ ${cash(base+profit)}`;
   $('reset').disabled=!values.some((q,i)=>q===''||Number(q)!==selected.lines[i][3]);
 }
+const typesBox=document.querySelector('#package-view .types');
+for(const t of TYPES){if(typesBox&&!typesBox.querySelector(`[data-type="${t}"]`)){const b=document.createElement('button');b.type='button';b.dataset.type=t;b.setAttribute('aria-pressed','false');b.textContent=t;typesBox.append(b);}}
+if(typesBox)typesBox.style.gridTemplateColumns=`repeat(${TYPES.length},minmax(0,1fr))`;
+const counter=document.querySelector('#package-view .counter');if(counter)counter.textContent=`${packages.length} 款套餐`;
+const pkgTitle=document.querySelector('#package-view h1');if(pkgTitle)pkgTitle.textContent=TYPES.join('／')+'套餐計算器';
 document.querySelectorAll('[data-type]').forEach(b=>b.addEventListener('click',()=>{
   if(type===b.dataset.type)return;
   type=b.dataset.type;
@@ -95,4 +101,8 @@ $('reset').addEventListener('click',()=>{
 });
 renderOptions();renderLines();
 
-export function clientLines(){const q=qtyFor();if(q.some(v=>v===''||!Number.isFinite(+v)||+v<0||+v>1000000))throw Error('請更正套餐數量');return selected.lines.flatMap((r,i)=>+q[i]>0?[{name:r[1],unit:r[2],qty:+q[i],price:Math.round(r[4]*(1+PROFIT/100)*100)/100,note:r[5]||''}]:[]);}
+export function clientLines(){
+  const q=qtyFor();
+  if(q.some(v=>v===''||!Number.isFinite(+v)||+v<0||+v>1000000))throw Error('請更正套餐數量');
+  return selected.lines.flatMap((r,i)=>+q[i]>0?[{name:r[1],unit:r[2],qty:+q[i],price:Math.round(r[4]*(1+PROFIT/100)*100)/100,note:r[5]||''}]:[]);
+}
