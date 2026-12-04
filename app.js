@@ -7,9 +7,71 @@ const modes=['二判 · 連工包料','二判 · 淨安裝','三判 · 連工包
 const labels={site:'工地類型',payment:'收款期',risk:'壞帳風險',profit:'公司利潤',loading:'上料',protection:'保護',cleaning:'清場',caulk:'唧膠',touchup:'細油執色'};
 const groups=[['site'],['payment','risk','profit'],['loading','protection','cleaning','caulk','touchup']];
 const groupTitles=['工地','收款及利潤','工地附加費'];
-const index=items.map(item=>({item,terms:`${item[1]} ${item[2]} ${item[0]} ${item[4]}`.normalize('NFKC').toLowerCase()}));
-const perPage=7;
-let selected=items[0], mode=0, settings={...defaults}, lines=[], pageNo=1, filtered=items, timer;
+const perPage=10;
+let selected=items[0], mode=0, settings={...defaults}, lines=[], pageNo=1, filtered=items, timer, fuzzy=false, tradeKey='all', searchFrame=0;
+
+const norm=s=>String(s??'').normalize('NFKC').toLowerCase();
+const SIMP={门:'門',柜:'櫃',橱:'櫥',灯:'燈',电:'電',铺:'鋪',砖:'磚',顶:'頂',龙:'龍',层:'層',装:'裝',饰:'飾',纸:'紙',开:'開',关:'關',线:'線',质:'質',锁:'鎖',钉:'釘',铝:'鋁',钢:'鋼',设:'設',价:'價',费:'費',单:'單',条:'條',厨:'廚',厕:'廁',边:'邊',气:'氣',热:'熱',风:'風',内:'內',无:'無',过:'過',后:'後',实:'實',漆:'漆',涂:'塗',窗:'窗',帘:'簾',镜:'鏡',玻:'玻',浴:'浴',扇:'扇',拆:'拆',柱:'柱',栏:'欄',杆:'桿',阳:'陽',台:'台',台:'台',点:'點',个:'個',张:'張',块:'塊',项:'項',组:'組',处:'處',间:'間',发:'發',会:'會',时:'時',级:'級',带:'帶',钻:'鑽',补:'補',换:'換',刨:'刨',维:'維',护:'護',画:'畫',号:'號'};
+const toTrad=s=>s.replace(/[\u4e00-\u9fff]/g,c=>SIMP[c]||c);
+const GROUPS=[['趟門','拉門','推拉門','滑門'],['假天花','平頂','天花','石膏板天花','級位天花','造型天花'],['窗台','窗台櫃','飄窗','窗邊','窗台板'],['衣櫃','衣櫥','衣帽間','掛衣'],['鞋櫃','玄關','入門櫃'],['地磚','地板磚','鋪地磚','貼地磚'],['牆磚','貼牆磚','鋪牆磚'],['批灰','批盪','補灰','批嗱'],['油漆','髹油','落油','乳膠漆','掃油','噴油'],['清拆','打拆','拆除','打爛','拆卸'],['水喉','來去水','去水','冷熱水','喉管'],['電掣','插座','燈掣','電制','電線','電工'],['冷氣','冷氣機','分體機','窗口機'],['燈槽','燈帶','間接燈'],['門鎖','執手鎖','電子鎖'],['廚櫃','櫥櫃','廚房櫃'],['書枱','書桌','工作枱','電腦枱'],['地台','榻榻米','地台床'],['封窗','封牆','封門洞','封洞','封門'],['包喉','包封','喉管包封','包樑','包柱'],['日薪','日工','師傅日薪','散工','按日計'],['木地板','實木地板','複合木地板','地板'],['防水','滲漏','漏水','閉水'],['玻璃','玻璃門','鏡面'],['傢俬','家具','家私'],['層板','層架','隔板','格架','書架','書櫃'],['腳線','踢腳線','地腳線'],['門鉸','鉸鏈','門轉'],['閉門器','閂門器','門頂'],['貓眼','防盜眼','門眼'],['師傅','裝修佬','工人'],['補洞','補窿','補牆','修牆'],['電視','電視櫃','電視牆','電視背板']].map(g=>g.map(norm));
+const TRADES=[['all','全部'],['wood','木工'],['mason','泥水'],['elec','水電'],['paint','油漆'],['demo','拆卸清運'],['glass','玻璃鋁窗'],['other','其他']];
+const TRADE_BY_CAT={A:'demo',B:'mason',C:'wood',D:'wood',E:'wood',F:'wood',G:'wood',H:'wood',I:'wood',J:'wood',K:'other',L:'glass',M:'paint',N:'paint',O:'paint',P:'other',Q:'glass',R:'elec',S:'elec',T:'elec',U:'elec',V:'glass',W:'other',X:'paint'};
+const TRADE_BY_ID={C01:'mason',C02:'mason',G07:'glass',G08:'other',G09:'mason',G10:'mason',G11:'mason',G15:'mason',G17:'mason',O04:'wood',O05:'mason',O06:'other',P12:'wood',P13:'wood',P14:'wood',P15:'wood',P16:'wood',K02:'wood'};
+const TRADE_TAGS={wood:'木工 木器 木匠 裝修',mason:'泥水 水泥',elec:'水電 水喉 電工',paint:'油漆 髹油',demo:'打拆 清拆 清運',glass:'玻璃 鋁窗 窗簾',other:'雜項'};
+const tradeOf=i=>TRADE_BY_ID[i[1]]||TRADE_BY_CAT[i[1][0]]||'other';
+const idNorm=id=>norm(id).replace(/^([a-z])0+(\d)/,'$1$2');
+const index=items.map((item,order)=>{const trade=tradeOf(item);return {item,order,trade,id:norm(item[1]),idn:idNorm(item[1]),name:norm(item[2]),alias:norm(item[11]),cat:norm(item[0]),scope:norm(item[4]),tags:norm(TRADE_TAGS[trade])};});
+const tradeCount=Object.fromEntries(TRADES.map(([k])=>[k,k==='all'?index.length:index.filter(r=>r.trade===k).length]));
+const expand=w=>{const out=new Map([[w,1]]);for(const g of GROUPS){if(g.some(t=>t===w||(w.length>=2&&(t.startsWith(w)||w.startsWith(t)&&t.length>=2)))) for(const t of g)if(!out.has(t))out.set(t,.7);}return [...out];};
+function fieldScore(r,v){
+  let s=0;
+  if(r.id===v||r.idn===v)s=100;else if(v.length>=1&&(r.id.startsWith(v)||r.idn.startsWith(v))&&/^[a-z]\d*$/.test(v))s=85;
+  const n=r.name.indexOf(v);if(n>=0)s=Math.max(s,n===0?72:62-Math.min(n,24)*.5);
+  if(r.alias&&r.alias.includes(v))s=Math.max(s,52);
+  if(r.cat.includes(v))s=Math.max(s,30);
+  if(r.tags.includes(v))s=Math.max(s,24);
+  if(r.scope.includes(v))s=Math.max(s,16);
+  return s;
+}
+function search(words,whole){
+  const exp=words.map(expand),hits=[];
+  for(const r of index){
+    if(tradeKey!=='all'&&r.trade!==tradeKey)continue;
+    let total=0,ok=true;
+    for(const variants of exp){let best=0;for(const [v,wt] of variants){const s=fieldScore(r,v)*wt;if(s>best)best=s;}if(!best){ok=false;break;}total+=best;}
+    if(!ok)continue;
+    if(words.length>1&&r.name.includes(whole))total+=30;
+    if(r.item[1][0]==='A'&&!/拆|清|打|爛|運|斗|垃圾/.test(whole))total*=.55;
+    hits.push([total,r]);
+  }
+  return hits.sort((a,b)=>b[0]-a[0]||a[1].order-b[1].order).map(h=>h[1].item);
+}
+function fuzzySearch(words){
+  const hits=[];
+  for(const r of index){
+    if(tradeKey!=='all'&&r.trade!==tradeKey)continue;
+    const hay=r.name+r.alias+r.cat+r.scope;let total=0,ok=true;
+    for(const w of words){const chars=[...new Set([...w])];if(chars.length<2||!chars.every(c=>hay.includes(c))){ok=false;break;}total+=chars.filter(c=>r.name.includes(c)).length/chars.length*10+1;}
+    if(ok)hits.push([total,r]);
+  }
+  return hits.sort((a,b)=>b[0]-a[0]||a[1].order-b[1].order).map(h=>h[1].item);
+}
+let queryWords=[];
+function markText(text,words){
+  const raw=String(text??'');if(!words.length)return esc(raw);
+  const low=norm(raw);if(low.length!==raw.length)return esc(raw);
+  const mask=new Array(raw.length).fill(false);
+  for(const w of words){if(!w)continue;let p=low.indexOf(w);while(p>=0){for(let k=p;k<p+w.length;k++)mask[k]=true;p=low.indexOf(w,p+w.length);}}
+  let out='',open=false;
+  for(let k=0;k<raw.length;k++){if(mask[k]&&!open){out+='<mark>';open=true;}if(!mask[k]&&open){out+='</mark>';open=false;}out+=esc(raw[k]);}
+  return out+(open?'</mark>':'');
+}
+const searchStyle=document.createElement('style');
+searchStyle.textContent='.search-tools{margin-top:8px}.trade-chips{display:flex;flex-wrap:wrap;gap:6px}.trade-chips button{min-height:34px;padding:3px 11px;border:1px solid #c7d2d6;border-radius:999px;background:#fff;color:var(--blue,#27445c);font-size:var(--xs,.75rem);font-weight:700;cursor:pointer}.trade-chips button small{font-weight:500;opacity:.7;margin-left:3px}.trade-chips button[aria-pressed=true]{background:var(--blue,#27445c);border-color:var(--blue,#27445c);color:#fff}#items mark{background:#ffe8a3;color:inherit;border-radius:2px;padding:0 1px}.item-cat{color:var(--muted,#4e5d68)}';
+document.head.append(searchStyle);
+const tools=document.createElement('div');tools.className='search-tools';
+tools.innerHTML=`<div class="trade-chips" role="group" aria-label="按工種篩選">${TRADES.map(([k,label])=>`<button type="button" data-trade="${k}" aria-pressed="${k==='all'}">${label}<small>${tradeCount[k]}</small></button>`).join('')}</div>`;
+$('search').closest('label').after(tools);
 
 const cost=(item,m)=>rate(item,m>>1,m%2,settings);
 const amount=(q,r)=>cents(q*r);
@@ -34,17 +96,20 @@ function switchView(view,moveFocus=false){
   }
 }
 function filter(){
-  const term=$('search').value.normalize('NFKC').toLowerCase().trim();
+  const term=toTrad(norm($('search').value)).trim();
   const words=term.split(/\s+/).filter(Boolean);
-  filtered=index.filter(({terms})=>words.every(w=>terms.includes(w))).map(x=>x.item);
+  queryWords=[...new Set(words.flatMap(w=>expand(w).map(x=>x[0])))];fuzzy=false;
+  if(!words.length)filtered=tradeKey==='all'?items:index.filter(r=>r.trade===tradeKey).map(r=>r.item);
+  else{filtered=search(words,words.join(' '));if(!filtered.length){filtered=fuzzySearch(words);fuzzy=filtered.length>0;}}
   pageNo=1;renderItems();
 }
+function scheduleFilter(){cancelAnimationFrame(searchFrame);searchFrame=requestAnimationFrame(filter);}
 function renderItems(){
   const pages=Math.max(1,Math.ceil(filtered.length/perPage)),start=(pageNo-1)*perPage;
   const rows=filtered.slice(start,start+perPage);
-  $('item-count').textContent=filtered.length?`${filtered.length} 個項目 · ${start+1}–${start+rows.length}`:'0 個項目';
-  $('items').innerHTML=rows.length?rows.map(i=>`<button type="button" class="item" data-item="${esc(i[1])}" aria-pressed="${selected===i}"><span class="code">${esc(i[1])}</span><span class="item-text"><strong>${esc(i[2])}</strong><small>${esc(i[3])}</small></span><span class="item-price">${priceFormat(cost(i,mode))}</span></button>`).join(''):
-    '<p class="empty">搵唔到工程項目。試下用工程編號或者其他關鍵字。</p>';
+  $('item-count').textContent=filtered.length?`${filtered.length} 個項目 · ${start+1}–${start+rows.length}${fuzzy?' · 近似結果':''}`:'0 個項目';
+  $('items').innerHTML=rows.length?rows.map(i=>`<button type="button" class="item" data-item="${esc(i[1])}" aria-pressed="${selected===i}"><span class="code">${markText(i[1],queryWords)}</span><span class="item-text"><strong>${markText(i[2],queryWords)}</strong><small>${esc(i[3])} <span class="item-cat">· ${esc(i[0])}</span></small></span><span class="item-price">${priceFormat(cost(i,mode))}</span></button>`).join(''):
+    '<p class="empty">搵唔到工程項目。試下用工程編號、工種（例如木工、趟門、假天花）或者其他關鍵字。</p>';
   $('pager').innerHTML=pages>1?`<button type="button" class="button secondary" data-page="-1" ${pageNo===1?'disabled':''}>上一頁</button><span>第 ${pageNo}／${pages} 頁</span><button type="button" class="button secondary" data-page="1" ${pageNo===pages?'disabled':''}>下一頁</button>`:'';
 }
 function updateEditor(){
@@ -99,10 +164,27 @@ function syncSettings(){
   document.querySelectorAll('[data-setting]').forEach(b=>b.setAttribute('aria-pressed',String(settings[b.dataset.setting]===Number(b.dataset.value))));
   renderItems();updateEditor();updateQuote();
 }
-$('search').addEventListener('input',filter);
+$('search').addEventListener('input',scheduleFilter);
 $('search').addEventListener('search',filter);
 $('search').addEventListener('keydown',e=>{
-  if(e.key==='Enter')$('items').querySelector('[data-item]')?.click();
+  if(e.key==='Enter'){e.preventDefault();$('items').querySelector('[data-item]')?.click();}
+  if(e.key==='ArrowDown'){e.preventDefault();$('items').querySelector('[data-item]')?.focus();}
+  if(e.key==='Escape'&&$('search').value){$('search').value='';filter();}
+});
+$('items').addEventListener('keydown',e=>{
+  const list=[...$('items').querySelectorAll('[data-item]')],at=list.indexOf(document.activeElement);
+  if(at<0)return;
+  if(e.key==='ArrowDown'){e.preventDefault();list[Math.min(at+1,list.length-1)].focus();}
+  if(e.key==='ArrowUp'){e.preventDefault();if(at===0)$('search').focus();else list[at-1].focus();}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')&&!$('calculator').hidden&&$('calculator').offsetParent!==null){e.preventDefault();$('search').focus();}
+});
+tools.addEventListener('click',e=>{
+  const b=e.target.closest('[data-trade]');if(!b)return;
+  tradeKey=b.dataset.trade;
+  tools.querySelectorAll('[data-trade]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  filter();
 });
 $('qty').addEventListener('input',updateEditor);
 $('add').onclick=add;
@@ -153,4 +235,7 @@ document.addEventListener('click',e=>{
 });
 filter();updateEditor();renderQuote();
 
-export function clientLines(){if(lines.some(l=>l.invalidValue!=null))throw Error('請更正工程數量');return lines.filter(l=>l.qty>0).map(l=>{const i=itemMap.get(l.id);return {name:i[2],unit:i[3],qty:l.qty,price:cost(i,l.mode),note:(l.mode%2?'淨安裝':'連工包料')+'；'+(i[4]||'')};});}
+export function clientLines(){
+  if(lines.some(l=>l.invalidValue!=null))throw Error('請更正工程數量');
+  return lines.filter(l=>l.qty>0).map(l=>{const i=itemMap.get(l.id);return {name:i[2],unit:i[3],qty:l.qty,price:cost(i,l.mode),note:(l.mode%2?'淨安裝':'連工包料')+'；'+(i[4]||'')};});
+}
