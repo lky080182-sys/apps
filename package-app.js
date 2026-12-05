@@ -9,8 +9,10 @@ const presets=new Map(packages.map(p=>[p.key,p]));
 const changes=new Map();
 const TYPES=['公屋','居屋','村屋'].filter(t=>packages.some(p=>p.key.startsWith(t)));
 const selectedByType=Object.fromEntries(TYPES.map(t=>[t,packages.find(p=>p.key.startsWith(t)).key]));
-const PROFIT=15;
+let PROFIT=15;
 let type='公屋',selected=presets.get(selectedByType[type]);
+const sellPrice=p=>Math.round(p*(1+PROFIT/100)*100)/100;
+const fmtPct=n=>`${+Number(n).toFixed(2)}%`;
 const keyLabel=k=>k.replace('_',' · ');
 const makeQty=p=>p.lines.map(r=>String(r[3]));
 const qtyFor=()=> {
@@ -63,7 +65,7 @@ function recalc(){
       subtotal.textContent=`HK$ ${cash(line)}`;
     }
   }
-  const sellTotal=selected.lines.reduce((s,r,i)=>s+asCents((Math.round(r[4]*(1+PROFIT/100)*100)/100)*Number(values[i])),0);
+  const sellTotal=selected.lines.reduce((s,r,i)=>s+asCents(sellPrice(r[4])*Number(values[i])),0);
   const profit=sellTotal-base;
   $('base-total').textContent=invalid?'待確認':`HK$ ${cash(base)}`;
   $('profit-total').textContent=invalid?'待確認':`HK$ ${cash(profit)}`;
@@ -76,6 +78,28 @@ for(const t of TYPES){if(typesBox&&!typesBox.querySelector(`[data-type="${t}"]`)
 if(typesBox)typesBox.style.gridTemplateColumns=`repeat(${TYPES.length},minmax(0,1fr))`;
 const counter=document.querySelector('#package-view .counter');if(counter)counter.textContent=`${packages.length} 款套餐`;
 const pkgTitle=document.querySelector('#package-view h1');if(pkgTitle)pkgTitle.textContent=TYPES.join('／')+'套餐計算器';
+const PROFIT_PRESETS=[5,8,10,12,15,18,20,25];
+const profitStyle=document.createElement('style');
+profitStyle.textContent='.profit-box{margin:12px 0;padding:10px 12px;border:1px solid #d6ddd9;border-radius:8px;background:#f7f9f8}.profit-box strong{display:block;margin-bottom:8px;font-size:.875rem}.profit-chips{display:flex;flex-wrap:wrap;gap:6px}.profit-chips button{min-height:36px;min-width:48px;padding:3px 10px;border:1px solid #c7d2d6;border-radius:6px;background:#fff;color:#27445c;font-weight:700;cursor:pointer}.profit-chips button[aria-pressed=true]{background:#27445c;border-color:#27445c;color:#fff}.profit-box label{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.875rem;font-weight:700}.profit-box input{box-sizing:border-box;width:100px;min-height:38px;padding:5px 8px;border:1px solid #c5cfcd;border-radius:6px;font:inherit}.profit-box input[aria-invalid=true]{border-color:#b02727}';
+document.head.append(profitStyle);
+const estimateBody=document.querySelector('#package-view .estimate-body');
+if(estimateBody){
+  const box=document.createElement('div');box.className='profit-box';
+  box.innerHTML=`<strong>套餐利潤（自行選擇）</strong><div class="profit-chips" role="group" aria-label="套餐利潤百分比">${PROFIT_PRESETS.map(p=>`<button type="button" data-profit="${p}" aria-pressed="${p===PROFIT}">${p}%</button>`).join('')}</div><label>自訂 <input id="profit-custom" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="例如 12.5"> %</label>`;
+  estimateBody.prepend(box);
+}
+function syncProfitLabels(){
+  const text=fmtPct(PROFIT);
+  document.querySelectorAll('[data-profit]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.profit)===PROFIT)));
+  const tag=document.querySelector('#package-view .estimate-head .tag');if(tag)tag.textContent=`加 ${text}`;
+  const badge=document.querySelector('#package-view .badge strong');if(badge)badge.textContent=text;
+  const spans=document.querySelectorAll('#package-view .estimate-body .figure span');if(spans[1])spans[1].textContent=`利潤加價（${text}）`;
+  const formula=document.querySelector('#package-view .formula');if(formula)formula.textContent=`報價 = 二判明細底價 × ${(1+PROFIT/100).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}`;
+}
+function setProfit(v){PROFIT=v;syncProfitLabels();recalc();}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-profit]');if(!b)return;const input=document.getElementById('profit-custom');if(input){input.value='';input.removeAttribute('aria-invalid');}setProfit(Number(b.dataset.profit));});
+const profitInput=document.getElementById('profit-custom');
+if(profitInput)profitInput.addEventListener('input',()=>{const v=profitInput.valueAsNumber;if(profitInput.value===''||!Number.isFinite(v)||v<0||v>100){profitInput.setAttribute('aria-invalid','true');return;}profitInput.removeAttribute('aria-invalid');setProfit(Math.round(v*100)/100);});
 document.querySelectorAll('[data-type]').forEach(b=>b.addEventListener('click',()=>{
   if(type===b.dataset.type)return;
   type=b.dataset.type;
@@ -99,10 +123,10 @@ $('reset').addEventListener('click',()=>{
   $('status').textContent='已還原此套餐嘅預設數量。';
   $('status').hidden=false;
 });
-renderOptions();renderLines();
+renderOptions();renderLines();syncProfitLabels();
 
 export function clientLines(){
   const q=qtyFor();
   if(q.some(v=>v===''||!Number.isFinite(+v)||+v<0||+v>1000000))throw Error('請更正套餐數量');
-  return selected.lines.flatMap((r,i)=>+q[i]>0?[{name:r[1],unit:r[2],qty:+q[i],price:Math.round(r[4]*(1+PROFIT/100)*100)/100,note:r[5]||''}]:[]);
+  return selected.lines.flatMap((r,i)=>+q[i]>0?[{name:r[1],unit:r[2],qty:+q[i],price:sellPrice(r[4]),tier:'二判',note:r[5]||''}]:[]);
 }
