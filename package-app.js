@@ -11,7 +11,8 @@ const TYPES=['公屋','居屋','村屋'].filter(t=>packages.some(p=>p.key.starts
 const selectedByType=Object.fromEntries(TYPES.map(t=>[t,packages.find(p=>p.key.startsWith(t)).key]));
 let PROFIT=15;
 let type='公屋',selected=presets.get(selectedByType[type]);
-const sellPrice=p=>Math.round(p*(1+PROFIT/100)*100)/100;
+// 對客單價：底價加利潤後四捨五入至整數港元
+const sellPrice=p=>Math.round(p*(1+PROFIT/100));
 const fmtPct=n=>`${+Number(n).toFixed(2)}%`;
 const keyLabel=k=>k.replace('_',' · ');
 const makeQty=p=>p.lines.map(r=>String(r[3]));
@@ -94,7 +95,7 @@ function syncProfitLabels(){
   const tag=document.querySelector('#package-view .estimate-head .tag');if(tag)tag.textContent=`加 ${text}`;
   const badge=document.querySelector('#package-view .badge strong');if(badge)badge.textContent=text;
   const spans=document.querySelectorAll('#package-view .estimate-body .figure span');if(spans[1])spans[1].textContent=`利潤加價（${text}）`;
-  const formula=document.querySelector('#package-view .formula');if(formula)formula.textContent=`報價 = 二判明細底價 × ${(1+PROFIT/100).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}`;
+  const formula=document.querySelector('#package-view .formula');if(formula)formula.textContent=`報價 = 二判明細底價 × ${(1+PROFIT/100).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}（各項單價四捨五入至整數）`;
 }
 function setProfit(v){PROFIT=v;syncProfitLabels();recalc();}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-profit]');if(!b)return;const input=document.getElementById('profit-custom');if(input){input.value='';input.removeAttribute('aria-invalid');}setProfit(Number(b.dataset.profit));});
