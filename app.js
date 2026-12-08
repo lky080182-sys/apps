@@ -1,5 +1,6 @@
 import {config,items} from './catalog.js';
-import {cents,defaults,itemMap,money,rate,mgmtConfig,mgmtRate,DUTIES} from './engine.js';
+import {cents,defaults,itemMap,money,rate,mgmtConfig,mgmtRate,DUTIES,night,nightNote} from './engine.js';
+import {mountNight} from './night-ui.js';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,7 +14,7 @@ let selected=items[0], mode=0, settings={...defaults}, lines=[], pageNo=1, filte
 const norm=s=>String(s??'').normalize('NFKC').toLowerCase();
 const SIMP={门:'門',柜:'櫃',橱:'櫥',灯:'燈',电:'電',铺:'鋪',砖:'磚',顶:'頂',龙:'龍',层:'層',装:'裝',饰:'飾',纸:'紙',开:'開',关:'關',线:'線',质:'質',锁:'鎖',钉:'釘',铝:'鋁',钢:'鋼',设:'設',价:'價',费:'費',单:'單',条:'條',厨:'廚',厕:'廁',边:'邊',气:'氣',热:'熱',风:'風',内:'內',无:'無',过:'過',后:'後',实:'實',涂:'塗',帘:'簾',镜:'鏡',栏:'欄',杆:'桿',阳:'陽',点:'點',个:'個',张:'張',块:'塊',项:'項',组:'組',处:'處',间:'間',发:'發',会:'會',时:'時',级:'級',带:'帶',钻:'鑽',补:'補',换:'換',维:'維',护:'護',画:'畫',号:'號'};
 const toTrad=s=>s.replace(/[\u4e00-\u9fff]/g,c=>SIMP[c]||c);
-const GROUPS=[['趟門','拉門','推拉門','滑門'],['假天花','平頂','天花','石膏板天花','級位天花','造型天花'],['窗台','窗台櫃','飄窗','窗邊','窗台板'],['衣櫃','衣櫥','衣帽間','掛衣'],['鞋櫃','玄關','入門櫃'],['地磚','地板磚','鋪地磚','貼地磚'],['牆磚','貼牆磚','鋪牆磚'],['批灰','批盪','補灰','批嗱'],['油漆','髹油','落油','乳膠漆','掃油','噴油'],['清拆','打拆','拆除','打爛','拆卸'],['水喉','來去水','去水','冷熱水','喉管'],['電掣','插座','燈掣','電制','電線','電工'],['冷氣','冷氣機','分體機','窗口機'],['燈槽','燈帶','間接燈'],['門鎖','執手鎖','電子鎖'],['廚櫃','櫥櫃','廚房櫃'],['書枱','書桌','工作枱','電腦枱'],['地台','榻榻米','地台床'],['封窗','封牆','封門洞','封洞','封門'],['包喉','包封','喉管包封','包樑','包柱'],['日薪','日工','師傅日薪','散工','按日計'],['木地板','實木地板','複合木地板','地板'],['防水','滲漏','漏水','閉水'],['玻璃','玻璃門','鏡面'],['傢俬','家具','家私'],['層板','層架','隔板','格架','書架','書櫃'],['腳線','踢腳線','地腳線'],['門鉸','鉸鏈','門轉'],['閉門器','閂門器','門頂'],['貓眼','防盜眼','門眼'],['師傅','裝修佬','工人'],['補洞','補窿','補牆','修牆'],['電視','電視櫃','電視牆','電視背板']].map(g=>g.map(norm));
+const GROUPS=[['趟門','拉門','推拉門','滑門'],['假天花','平頂','天花','石膏板天花','級位天花','造型天花'],['窗台','窗台櫃','飄窗','窗邊','窗台板'],['衣櫃','衣櫥','衣帽間','掛衣'],['鞋櫃','玄關','入門櫃'],['地磚','地板磚','鋪地磚','貼地磚'],['牆磚','貼牆磚','鋪牆磚'],['批灰','批盪','補灰','批嗱'],['油漆','髹油','落油','乳膠漆','掃油','噴油'],['清拆','打拆','拆除','打爛','拆卸'],['水喉','來去水','去水','冷熱水','喉管'],['電掣','插座','燈掣','電制','電線','電工'],['冷氣','冷氣機','分體機','窗口機'],['燈槽','燈帶','間接燈'],['門鎖','執手鎖','電子鎖'],['廚櫃','櫥櫃','廚房櫃'],['書枱','書桌','工作枱','電腦枱'],['地台','榻榻米','地台床'],['封窗','封牆','封門洞','封洞','封門'],['包喉','包封','喉管包封','包樑','包柱'],['日薪','日工','師傅日薪','散工','按日計'],['木地板','實木地板','複合木地板','地板'],['防水','滲漏','漏水','閉水'],['玻璃','玻璃門','鏡面'],['傢俬','家具','家私'],['層板','層架','隔板','格架','書架','書櫃'],['腳線','踢腳線','地腳線'],['門鉸','鉸鏈','門轉'],['閉門器','閂門器','門頂'],['貓眼','防盜眼','門眼'],['師傅','裝修佬','工人'],['補洞','補窿','補牆','修牆'],['電視','電視櫃','電視牆','電視背板'],['商舖','鋪頭','店舖','舖頭','商店'],['招牌','廣告牌','燈箱','字牌'],['圍街板','圍板','工程圍封','行人路圍封']].map(g=>g.map(norm));
 const TRADES=[['all','全部'],['wood','木工'],['mason','泥水'],['elec','水電'],['paint','油漆'],['demo','拆卸清運'],['glass','玻璃鋁窗'],['other','其他']];
 const TRADE_BY_CAT={A:'demo',B:'mason',C:'wood',D:'wood',E:'wood',F:'wood',G:'wood',H:'wood',I:'wood',J:'wood',K:'other',L:'glass',M:'paint',N:'paint',O:'paint',P:'other',Q:'glass',R:'elec',S:'elec',T:'elec',U:'elec',V:'glass',W:'other',X:'paint'};
 const TRADE_BY_ID={C01:'mason',C02:'mason',G07:'glass',G08:'other',G09:'mason',G10:'mason',G11:'mason',G15:'mason',G17:'mason',O04:'wood',O05:'mason',O06:'other',P12:'wood',P13:'wood',P14:'wood',P15:'wood',P16:'wood',K02:'wood'};
@@ -94,6 +95,7 @@ const quick=document.createElement('div');quick.className='mgmt-quick';quick.id=
 quick.innerHTML=`<div class="mgmt-row"><label>${esc(mgmtConfig.label)}<select id="mgmt-select">${mgmtConfig.options.map(([label],n)=>`<option value="${n}">${esc(label)}</option>`).join('')}<option value="custom">自訂…</option></select></label><label id="mgmt-quick-wrap" hidden>自訂 %<input id="mgmt-quick-custom" type="number" inputmode="decimal" min="0" max="100" step="0.5"></label></div><p class="mgmt-note" id="mgmt-note"></p>`;
 document.querySelector('#editor .mode-block').after(quick);
 quick.insertAdjacentHTML('afterend',dutyMarkup(false));
+mountNight(quick,'before');
 const pctText=r=>`${+(r*100).toFixed(2)}%`;
 function syncMgmtControls(){
   const custom=settings.mgmtCustom!=null;
@@ -218,6 +220,7 @@ tools.addEventListener('click',e=>{
   tools.querySelectorAll('[data-trade]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   filter();
 });
+document.addEventListener('nh-night',()=>syncSettings());
 $('qty').addEventListener('input',updateEditor);
 $('add').onclick=add;
 $('back').onclick=()=>switchView('calculator',true);
@@ -270,5 +273,5 @@ filter();updateEditor();renderQuote();
 
 export function clientLines(){
   if(lines.some(l=>l.invalidValue!=null))throw Error('請更正工程數量');
-  return lines.filter(l=>l.qty>0).map(l=>{const i=itemMap.get(l.id);return {name:i[2],unit:i[3],qty:l.qty,price:cost(i,l.mode),tier:l.mode>>1?'三判':'二判',note:(l.mode%2?'淨安裝':'連工包料')+(i[4]?'；'+i[4]:'')};});
+  return lines.filter(l=>l.qty>0).map(l=>{const i=itemMap.get(l.id);return {name:i[2],unit:i[3],qty:l.qty,price:cost(i,l.mode),tier:l.mode>>1?'三判':'二判',note:(l.mode%2?'淨安裝':'連工包料')+(night.on?'；凌晨夜工':'')+(i[4]?'；'+i[4]:'')};});
 }

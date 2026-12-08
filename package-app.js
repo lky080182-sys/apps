@@ -1,4 +1,6 @@
 import {packages} from './packages.js';
+import {night,nightFactorForCode} from './engine.js';
+import {mountNight} from './night-ui.js';
 
 const $=id=>document.getElementById(id);
 const fmt=new Intl.NumberFormat('zh-HK',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -11,8 +13,9 @@ const TYPES=['公屋','居屋','村屋'].filter(t=>packages.some(p=>p.key.starts
 const selectedByType=Object.fromEntries(TYPES.map(t=>[t,packages.find(p=>p.key.startsWith(t)).key]));
 let PROFIT=15;
 let type='公屋',selected=presets.get(selectedByType[type]);
-// 對客單價：底價加利潤後四捨五入至整數港元
-const sellPrice=p=>Math.round(p*(1+PROFIT/100));
+// 夜工後底價 / 對客單價（四捨五入至整數港元）
+const unitCost=(code,price)=>price*nightFactorForCode(code);
+const sellPrice=(code,price)=>Math.round(unitCost(code,price)*(1+PROFIT/100));
 const fmtPct=n=>`${+Number(n).toFixed(2)}%`;
 const keyLabel=k=>k.replace('_',' · ');
 const makeQty=p=>p.lines.map(r=>String(r[3]));
@@ -42,7 +45,7 @@ function renderLines(){
   $('spec').textContent=spec.join(' · ');
   $('lines').innerHTML=selected.lines.map(([code,name,unit,qty,price,note],i)=>`
     <div class="line">
-      <div class="description"><h3><span class="code">${esc(code)}</span> ${esc(name)}</h3><p>HK$ ${cash(asCents(price))} / ${esc(unit)}</p>${note?`<p class="line-note">${esc(note)}</p>`:''}</div>
+      <div class="description"><h3><span class="code">${esc(code)}</span> ${esc(name)}</h3><p>HK$ ${cash(asCents(unitCost(code,price)))} / ${esc(unit)}${night.on?'（夜工價）':''}</p>${note?`<p class="line-note">${esc(note)}</p>`:''}</div>
       <label class="qty"><span>數量</span><input type="number" inputmode="decimal" min="0" max="1000000" step="any" data-row="${i}" aria-label="${esc(`${code} ${name} 數量（${unit}）`)}" aria-describedby="qty-help" value="${esc(quantities[i])}"></label>
       <div class="subtotal"><span>底價小計</span><strong data-subtotal="${i}"></strong></div>
     </div>`).join('');
@@ -61,12 +64,12 @@ function recalc(){
       subtotal.textContent='請核對數量';
     }else{
       input.removeAttribute('aria-invalid');
-      const line=asCents(selected.lines[i][4]*v);
+      const line=asCents(unitCost(selected.lines[i][0],selected.lines[i][4])*v);
       base+=line;
       subtotal.textContent=`HK$ ${cash(line)}`;
     }
   }
-  const sellTotal=selected.lines.reduce((s,r,i)=>s+asCents(sellPrice(r[4])*Number(values[i])),0);
+  const sellTotal=selected.lines.reduce((s,r,i)=>s+asCents(sellPrice(r[0],r[4])*Number(values[i])),0);
   const profit=sellTotal-base;
   $('base-total').textContent=invalid?'待確認':`HK$ ${cash(base)}`;
   $('profit-total').textContent=invalid?'待確認':`HK$ ${cash(profit)}`;
@@ -88,6 +91,7 @@ if(estimateBody){
   const box=document.createElement('div');box.className='profit-box';
   box.innerHTML=`<strong>套餐利潤（自行選擇）</strong><div class="profit-chips" role="group" aria-label="套餐利潤百分比">${PROFIT_PRESETS.map(p=>`<button type="button" data-profit="${p}" aria-pressed="${p===PROFIT}">${p}%</button>`).join('')}</div><label>自訂 <input id="profit-custom" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="例如 12.5"> %</label>`;
   estimateBody.prepend(box);
+  mountNight(box,'after');
 }
 function syncProfitLabels(){
   const text=fmtPct(PROFIT);
@@ -95,12 +99,13 @@ function syncProfitLabels(){
   const tag=document.querySelector('#package-view .estimate-head .tag');if(tag)tag.textContent=`加 ${text}`;
   const badge=document.querySelector('#package-view .badge strong');if(badge)badge.textContent=text;
   const spans=document.querySelectorAll('#package-view .estimate-body .figure span');if(spans[1])spans[1].textContent=`利潤加價（${text}）`;
-  const formula=document.querySelector('#package-view .formula');if(formula)formula.textContent=`報價 = 二判明細底價 × ${(1+PROFIT/100).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}（各項單價四捨五入至整數）`;
+  const formula=document.querySelector('#package-view .formula');if(formula)formula.textContent=`報價 = 二判明細底價${night.on?'（夜工價）':''} × ${(1+PROFIT/100).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}（各項單價四捨五入至整數）`;
 }
 function setProfit(v){PROFIT=v;syncProfitLabels();recalc();}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-profit]');if(!b)return;const input=document.getElementById('profit-custom');if(input){input.value='';input.removeAttribute('aria-invalid');}setProfit(Number(b.dataset.profit));});
 const profitInput=document.getElementById('profit-custom');
 if(profitInput)profitInput.addEventListener('input',()=>{const v=profitInput.valueAsNumber;if(profitInput.value===''||!Number.isFinite(v)||v<0||v>100){profitInput.setAttribute('aria-invalid','true');return;}profitInput.removeAttribute('aria-invalid');setProfit(Math.round(v*100)/100);});
+document.addEventListener('nh-night',()=>{renderLines();syncProfitLabels();});
 document.querySelectorAll('[data-type]').forEach(b=>b.addEventListener('click',()=>{
   if(type===b.dataset.type)return;
   type=b.dataset.type;
@@ -129,5 +134,5 @@ renderOptions();renderLines();syncProfitLabels();
 export function clientLines(){
   const q=qtyFor();
   if(q.some(v=>v===''||!Number.isFinite(+v)||+v<0||+v>1000000))throw Error('請更正套餐數量');
-  return selected.lines.flatMap((r,i)=>+q[i]>0?[{name:r[1],unit:r[2],qty:+q[i],price:sellPrice(r[4]),tier:'二判',note:r[5]||''}]:[]);
+  return selected.lines.flatMap((r,i)=>+q[i]>0?[{name:r[1],unit:r[2],qty:+q[i],price:sellPrice(r[0],r[4]),tier:'二判',note:(night.on?'凌晨夜工；':'')+(r[5]||'')}]:[]);
 }
