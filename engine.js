@@ -1,4 +1,32 @@
 import { config, items } from './catalog.js';
+import { extraRows } from './catalog-wood.js';
+
+// 合併木工細分工序：以錨點項目單價 × 倍數計出（跟隨目前人工成本基準），插入同分類最尾
+(function mergeExtra() {
+  const rnd = x => x < 100 ? Math.round(x * 10) / 10 : Math.round(x);
+  const byId = new Map(items.map(i => [i[1], i]));
+  const label = {};
+  for (const i of items) if (!label[i[1][0]]) label[i[1][0]] = i[0];
+  const added = {};
+  for (const [id, name, unit, scope, conf, anchor, k, alias, flag] of extraRows) {
+    if (byId.has(id)) continue;
+    const a = byId.get(anchor);
+    if (!a) continue;
+    const v = flag === 'I' ? [a[7], a[7], a[9], a[9]] : [a[6], a[7], a[8], a[9]];
+    const row = [label[id[0]] || id[0], id, name, unit, scope, conf, ...v.map(x => rnd(x * k)), '見備註', alias];
+    byId.set(id, row);
+    (added[id[0]] = added[id[0]] || []).push(row);
+  }
+  const lastIdx = {};
+  items.forEach((i, n) => { lastIdx[i[1][0]] = n; });
+  const merged = [];
+  items.forEach((i, n) => {
+    merged.push(i);
+    const c = i[1][0];
+    if (lastIdx[c] === n && added[c]) merged.push(...added[c].sort((x, y) => Number(x[1].slice(1)) - Number(y[1].slice(1))));
+  });
+  items.splice(0, items.length, ...merged);
+})();
 
 // 公司利潤選項加入 0%（只加一次；預設仍指向原本的標準利潤）
 if (!config.profit.options.some(o => o[1] === 0)) {
