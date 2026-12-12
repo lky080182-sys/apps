@@ -13,7 +13,7 @@ const TYPES=['公屋','居屋','村屋'].filter(t=>packages.some(p=>p.key.starts
 const selectedByType=Object.fromEntries(TYPES.map(t=>[t,packages.find(p=>p.key.startsWith(t)).key]));
 let PROFIT=15;
 let type='公屋',selected=presets.get(selectedByType[type]);
-// 夜工後底價 / 對客單價（四捨五入至整數港元）
+// 夜工／人工成本調整後底價 / 對客單價（四捨五入至整數港元）
 const unitCost=(code,price)=>price*nightFactorForCode(code);
 const sellPrice=(code,price)=>Math.round(unitCost(code,price)*(1+PROFIT/100));
 const fmtPct=n=>`${+Number(n).toFixed(2)}%`;
@@ -82,7 +82,7 @@ for(const t of TYPES){if(typesBox&&!typesBox.querySelector(`[data-type="${t}"]`)
 if(typesBox)typesBox.style.gridTemplateColumns=`repeat(${TYPES.length},minmax(0,1fr))`;
 const counter=document.querySelector('#package-view .counter');if(counter)counter.textContent=`${packages.length} 款套餐`;
 const pkgTitle=document.querySelector('#package-view h1');if(pkgTitle)pkgTitle.textContent=TYPES.join('／')+'套餐計算器';
-const PROFIT_PRESETS=[5,8,10,12,15,18,20,25];
+const PROFIT_PRESETS=[0,5,8,10,12,15,18,20,25];
 const profitStyle=document.createElement('style');
 profitStyle.textContent='.profit-box{margin:12px 0;padding:10px 12px;border:1px solid #d6ddd9;border-radius:8px;background:#f7f9f8}.profit-box strong{display:block;margin-bottom:8px;font-size:.875rem}.profit-chips{display:flex;flex-wrap:wrap;gap:6px}.profit-chips button{min-height:36px;min-width:48px;padding:3px 10px;border:1px solid #c7d2d6;border-radius:6px;background:#fff;color:#27445c;font-weight:700;cursor:pointer}.profit-chips button[aria-pressed=true]{background:#27445c;border-color:#27445c;color:#fff}.profit-box label{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.875rem;font-weight:700}.profit-box input{box-sizing:border-box;width:100px;min-height:38px;padding:5px 8px;border:1px solid #c5cfcd;border-radius:6px;font:inherit}.profit-box input[aria-invalid=true]{border-color:#b02727}';
 document.head.append(profitStyle);
