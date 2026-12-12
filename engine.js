@@ -1,7 +1,8 @@
 import { config, items } from './catalog.js';
 import { extraRows as woodRows } from './catalog-wood.js';
 import { extraRows as labourRows } from './catalog-labour.js';
-const extraRows = [...woodRows, ...labourRows];
+import { extraRows as mepRows } from './catalog-mep.js';
+const extraRows = [...woodRows, ...labourRows, ...mepRows];
 
 // 合併木工細分工序：以錨點項目單價 × 倍數計出（跟隨目前人工成本基準），插入同分類最尾
 (function mergeExtra() {
